@@ -29,9 +29,47 @@ if [ ! -d ~/.zsh/zsh-syntax-highlighting ]; then
   git clone https://github.com/zsh-users/zsh-syntax-highlighting.git ~/.zsh/zsh-syntax-highlighting
 fi
 
+# fzf（Ctrl+R 歷史搜尋）。優先用系統套件管理器，沒有才退回 git clone 裝到 ~/.fzf
+if ! command -v fzf >/dev/null 2>&1; then
+  if command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y fzf
+  elif command -v apt >/dev/null 2>&1; then
+    sudo apt install -y fzf
+  elif command -v brew >/dev/null 2>&1; then
+    brew install fzf
+  else
+    git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf
+    ~/.fzf/install --key-bindings --completion --no-update-rc
+  fi
+fi
+
 mv ~/.zshrc ~/.zshrc.bak 2>/dev/null
 
 cp ./.zshrc.origin ~/.zshrc
+
+# 保險：若 ~/.zshrc 因故沒有 fzf key-bindings 段（例如手動合併過舊備份），補上
+if command -v fzf >/dev/null 2>&1; then
+  if ! grep -qF 'fzf/shell/key-bindings.zsh' ~/.zshrc 2>/dev/null; then
+    cat >> ~/.zshrc <<'FZF_EOF'
+
+# ===== fzf（Ctrl+R 歷史搜尋）=====
+if command -v fzf &>/dev/null; then
+  export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border'
+  for _fzf_kb in /usr/share/fzf/shell/key-bindings.zsh \
+                 /usr/share/doc/fzf/examples/key-bindings.zsh \
+                 /opt/homebrew/opt/fzf/shell/key-bindings.zsh \
+                 /usr/local/opt/fzf/shell/key-bindings.zsh \
+                 "$HOME/.fzf/shell/key-bindings.zsh"; do
+    if [ -f "$_fzf_kb" ]; then
+      source "$_fzf_kb"
+      break
+    fi
+  done
+  unset _fzf_kb
+fi
+FZF_EOF
+  fi
+fi
 
 # Go environment
 # ── Go environment ──────────────────────────────────────────────
