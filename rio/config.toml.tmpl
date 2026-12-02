@@ -463,16 +463,24 @@ draw-bold-text-with-light-colors = true
 
 [fonts]
 size = 16
+# 終端機預設字體。fonts.family 會覆寫 regular / bold / italic / bold-italic。
+# 家族名與字型檔 name ID 1 相同，macOS、Linux、Windows 都是 OpenMono Nerd。
+# https://rioterm.com/docs/config#fontsfamily
+family = "OpenMono Nerd"
 features = []
 use-drawable-chars = true
 symbol-map = []
 disable-warnings-not-found = false
 additional-dirs = []
-# 字體家族名由 scripts/link.sh 依作業系統自動填入：
+# 中文後備。家族名由 scripts/link.sh 依作業系統填入（Sarasa 不是預設字體）：
 #   macOS / Linux → "Sarasa Mono TC"（英文家族名）
 #   Windows       → "等距更紗黑體 TC"（繁中家族名）
 # 同一顆 SarasaMonoTC 字型檔內同時內建這兩個名稱。
-# 此檔為樣板（config.toml.tmpl），請勿直接編輯已產生的 ~/.config/rio/config.toml。
+# 此檔為樣板（config.toml.tmpl）。產生出的 config.toml 在：
+#   macOS    ~/.config/rio/config.toml
+#   Linux    $XDG_CONFIG_HOME/rio/config.toml 或 ~/.config/rio/config.toml
+#   Windows  %USERPROFILE%\AppData\Local\rio\config.toml
+# 請改樣板，不要改產生出來的那份。
 extras = [{family = "@@SARASA_FAMILY@@"}]
 
 

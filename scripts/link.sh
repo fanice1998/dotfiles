@@ -6,6 +6,7 @@
 #   ./link.sh                 連結全部項目
 #   ./link.sh --list          列出對照表與每個目標的現況
 #   ./link.sh --dry-run       只印會做什麼，不動任何檔案
+#   ./link.sh --print-rio-config-dir
 #   ./link.sh ghostty rio     只連指定的 app
 #   ./link.sh --dry-run nvim  預覽單一項目
 #
@@ -123,7 +124,7 @@ list_catalog() {
     if [ "${IDS[$i]}" = "rio" ]; then
       src_exist=""
       [ -e "$REPO_ROOT/rio/config.toml.tmpl" ] || src_exist="  [樣板不存在!]"
-      printf '%-10s %-26s %s%s\n' "rio" "$(tilde "${TARGETS[$i]}")" \
+      printf '%-10s %-26s %s%s\n' "rio" "$(tilde "$(rio_config_dir)")" \
         "產生式：config 由樣板產生，fonts/README 連結" "$src_exist"
       continue
     fi
@@ -151,12 +152,49 @@ BACKED=0
 SKIPPED=0
 
 # rio 設定依平台而不同的值（Rio 沒有條件語法，只能在產生階段填入）：
-#   字體家族名：同一顆 SarasaMonoTC 內建英文/繁中兩個名稱，Windows 只認繁中名。
+#   extras 的 Sarasa 家族名：同一顆 SarasaMonoTC 內建英文/繁中兩個名稱，Windows 只認繁中名。
+#   預設家族 OpenMono Nerd 三平台相同，寫在樣板裡，不在這裡替換。
 #   Windows 另外關掉 blur、改用 CPU 渲染，背景也較深。
 rio_platform_kind() {
   case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN* | Windows_NT) printf '%s\n' windows ;;
     *) printf '%s\n' unix ;;
+  esac
+}
+
+# Rio 讀設定的目錄。跟 rio-backend config_dir_path() 相同：
+#   $RIO_CONFIG_HOME（有設就用，三平台都是）
+#   macOS   ~/.config/rio
+#   Linux   $XDG_CONFIG_HOME/rio，否則 ~/.config/rio
+#   Windows %USERPROFILE%\AppData\Local\rio
+# https://rioterm.com/docs/config
+rio_config_dir() {
+  if [ -n "${RIO_CONFIG_HOME:-}" ]; then
+    printf '%s\n' "$RIO_CONFIG_HOME"
+    return 0
+  fi
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN* | Windows_NT)
+      local profile="${USERPROFILE:-$HOME}" bs
+      if command -v cygpath >/dev/null 2>&1; then
+        profile="$(cygpath -u "$profile")"
+      else
+        # 92 is '\'. Avoid writing a backslash here; shellcheck misreads the quote.
+        bs="$(awk 'BEGIN { printf "%c", 92 }')"
+        case "$profile" in
+          *"$bs"*)
+            die "Windows 上需要 cygpath 才能定位 %USERPROFILE%\\AppData\\Local\\rio"
+            ;;
+        esac
+      fi
+      printf '%s/AppData/Local/rio\n' "$profile"
+      ;;
+    Darwin)
+      printf '%s/.config/rio\n' "$HOME"
+      ;;
+    *)
+      printf '%s/rio\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
+      ;;
   esac
 }
 
@@ -234,7 +272,8 @@ ensure_symlink() {
 # rio 特別處理：config.toml 由樣板依平台產生（真實檔），fonts/README 照舊 symlink。
 # （Rio 沒有 import/條件語法，平台差異只能在連結階段填入；見 render_rio_config。）
 link_rio() {
-  local target="$HOME/.config/rio"
+  local target
+  target="$(rio_config_dir)"
   local srcdir="$REPO_ROOT/rio"
   local tmpl="$srcdir/config.toml.tmpl"
   local kind
@@ -257,8 +296,25 @@ link_rio() {
     mkdir -p "$target"
   fi
 
-  ensure_symlink "$srcdir/fonts" "$target/fonts" "rio/fonts"
-  ensure_symlink "$srcdir/README.md" "$target/README.md" "rio/README"
+  # Windows 沒開開發人員模式時 ln -s 會失敗。設定檔仍要寫進去。
+  local link_fonts=1
+  if [ "$DRY_RUN" -eq 0 ] && [ "$kind" = windows ]; then
+    local probe
+    probe="$(mktemp -d)"
+    if ! ln -s "$probe" "$probe/probe-link" 2>/dev/null; then
+      link_fonts=0
+      warn "rio: 無法建立 symlink，略過 fonts 與 README。config.toml 仍寫入 $(tilde "$target")"
+    fi
+    rm -rf "$probe"
+  fi
+  if [ "$link_fonts" -eq 1 ]; then
+    ensure_symlink "$srcdir/fonts" "$target/fonts" "rio/fonts"
+    ensure_symlink "$srcdir/README.md" "$target/README.md" "rio/README"
+  fi
+
+  if [ "$kind" = windows ] && [ -e "$HOME/.config/rio/config.toml" ] && [ "$target" != "$HOME/.config/rio" ]; then
+    warn "rio: Windows 的設定在 $(tilde "$target")。舊的 ~/.config/rio/config.toml 不會再被 Rio 讀到。"
+  fi
 
   log "rio: 產生 config.toml（平台 ${kind}）：$(tilde "$target/config.toml")"
   if [ "$DRY_RUN" -eq 0 ]; then
@@ -267,7 +323,7 @@ link_rio() {
   CREATED=$((CREATED + 1))
 
   # WSL：Windows 版 Rio 讀不到 Linux symlink，另外產生一份 Windows 版實體設定。
-  # 字型已裝在 Windows 系統字型裡，不另外同步。
+  # 字型檔不在這裡複製。install-openmono.sh 偵測到 WSL 時會呼叫 install-openmono.ps1。
   local windir wincfg tmp
   windir="$(wsl_windows_rio_dir)"
   if [ -n "$windir" ]; then
@@ -357,6 +413,8 @@ usage() {
   ./link.sh                 連結全部項目
   ./link.sh --list          列出對照表與每個目標的現況
   ./link.sh --dry-run       只印會做什麼，不動任何檔案
+  ./link.sh --print-rio-config-dir
+                            印出這台機器上 Rio 設定目錄後結束
   ./link.sh ghostty rio     只連指定的 app（id 見 --list）
   ./link.sh --dry-run nvim  預覽單一項目
 
@@ -384,6 +442,10 @@ main() {
       --list)
         list_only=1
         shift
+        ;;
+      --print-rio-config-dir)
+        rio_config_dir
+        exit 0
         ;;
       --dry-run)
         DRY_RUN=1
