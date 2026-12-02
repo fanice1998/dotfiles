@@ -205,16 +205,13 @@ function Test-AlreadyCurrent([string]$Dest, [string]$Stamp, [string]$Asset) {
 }
 
 function Expand-FontZip([string]$Zip, [string]$Dest) {
-    New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-    $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
-    if ($tar) {
-        & $tar.Source -xf $Zip -C $Dest
-        if ($LASTEXITCODE -ne 0) {
-            throw "tar exited $LASTEXITCODE"
-        }
-        return
-    }
+    # .NET, not tar.exe. Git Bash puts its own tar.exe first on PATH, and that
+    # tar treats "C:" in a Windows path as a hostname ("Cannot connect to C:").
+    # ZipFile.ExtractToDirectory also requires the destination to not exist yet.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (Test-Path -LiteralPath $Dest) {
+        Remove-Item -LiteralPath $Dest -Recurse -Force
+    }
     [System.IO.Compression.ZipFile]::ExtractToDirectory($Zip, $Dest)
 }
 
