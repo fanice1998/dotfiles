@@ -1,0 +1,46 @@
+# Install OpenMono Nerd on each OS and check the per-user font plus Rio's config.
+# The install scripts always download the latest OpenMonoNerd-*.zip (no pinned version).
+name: fonts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  openmono:
+    name: OpenMono Nerd (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenMono Nerd
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "${RUNNER_OS}" in
+            Windows)
+              powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-openmono.ps1
+              ;;
+            *)
+              bash scripts/install-openmono.sh
+              ;;
+          esac
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Assert font files, family name, and Rio config
+        shell: bash
+        run: bash scripts/check-openmono.sh

@@ -1,3 +1,11 @@
+- OpenMono Nerd（Rio 的預設字體）
+  - 家族名 `OpenMono Nerd`。每次安裝都抓 GitHub `releases/latest` 的 `OpenMonoNerd-*.zip`，不鎖版本，也不需要 sudo
+  - macOS / Linux：`./scripts/install-openmono.sh`
+  - Windows：`powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-openmono.ps1`
+  - 裝到 macOS `~/Library/Fonts`、Linux `~/.local/share/fonts/OpenMonoNerd`（然後 `fc-cache -f`）、Windows `%LOCALAPPDATA%\Microsoft\Windows\Fonts\OpenMonoNerd`，並寫入目前使用者的字型機碼
+  - 腳本會接著把 Rio 的 `config.toml` 寫到官方路徑，`[fonts] family = "OpenMono Nerd"`
+  - 有設 `GITHUB_TOKEN` 時用來查 release，避開未登入的 API 速率限制。已經裝過、可是 API 被限流時，會沿用現有字型
+  - 中文仍用 Sarasa 當後備（`fonts.extras`）。starship 的圖示這個字型都有，不用改
 - eza (Beautiful ls)
   - Fedora `eza`
 - fisher (fish 外掛管理)
