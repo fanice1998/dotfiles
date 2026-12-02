@@ -396,6 +396,9 @@ use-fork = false
 env-vars = ["TERM=xterm-256color"]
 
 [window]
+# 初始視窗大小（logical pixels，只影響開新視窗時的尺寸）
+width = 1200
+height = 800
 opacity = 0.85
 blur = @@BLUR@@  # 由 link.sh 填入：Windows=false、其他=true
 decorations = "Enabled"
@@ -462,7 +465,7 @@ enable-log-file = false
 draw-bold-text-with-light-colors = true
 
 [fonts]
-size = 16
+size = 14
 # 終端機預設字體。fonts.family 會覆寫 regular / bold / italic / bold-italic。
 # 家族名與字型檔 name ID 1 相同，macOS、Linux、Windows 都是 OpenMono Nerd。
 # https://rioterm.com/docs/config#fontsfamily
