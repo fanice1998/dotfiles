@@ -70,6 +70,36 @@ font_dir() {
 
 REQUIRED="OpenMonoNerd-Regular.ttf OpenMonoNerd-Bold.ttf OpenMonoNerd-Italic.ttf OpenMonoNerd-BoldItalic.ttf"
 
+# 暫存 venv。只在系統 Python 沒有 fontTools 時建立，結束就刪掉。
+# 不對使用者的 Python 做 pip install，也不用 --break-system-packages（PEP 668）。
+# 路徑放在全域變數：這個函式若在 $() 裡跑，trap 只會活在子 shell，venv 會先被砍掉。
+FONTTOOLS_VENV=""
+FONTTOOLS_PY=""
+
+cleanup_fonttools_venv() {
+  if [ -n "${FONTTOOLS_VENV:-}" ]; then
+    rm -rf "$FONTTOOLS_VENV"
+    FONTTOOLS_VENV=""
+  fi
+}
+
+prepare_fonttools_python() {
+  FONTTOOLS_PY="$(python_bin)"
+  if "$FONTTOOLS_PY" -c 'import fontTools' >/dev/null 2>&1; then
+    return 0
+  fi
+  log "系統 Python 沒有 fontTools，改在暫存 venv 安裝，不改動使用者的 Python"
+  FONTTOOLS_VENV="$(mktemp -d)"
+  trap cleanup_fonttools_venv EXIT
+  if ! "$FONTTOOLS_PY" -m venv "$FONTTOOLS_VENV"; then
+    die "python -m venv 失敗。需要帶 venv 的 Python（Homebrew 的 python3 可以）。不會用 --break-system-packages。"
+  fi
+  if ! "$FONTTOOLS_VENV/bin/python" -m pip install --disable-pip-version-check fonttools; then
+    die "暫存 venv 安裝 fonttools 失敗"
+  fi
+  FONTTOOLS_PY="$FONTTOOLS_VENV/bin/python"
+}
+
 assert_files() {
   local dest="$1" name
   [ -d "$dest" ] || die "字型目錄不存在: $dest"
@@ -89,15 +119,11 @@ assert_linux_family() {
 }
 
 assert_macos_family() {
-  local dest="$1" py name
-  py="$(python_bin)"
-  if ! "$py" -c 'import fontTools' >/dev/null 2>&1; then
-    log "安裝 fontTools（只給這次檢查用）"
-    "$py" -m pip install --user fonttools
-  fi
-  "$py" -c 'import fontTools' >/dev/null 2>&1 || die "fontTools 沒裝起來"
+  local dest="$1" name
+  prepare_fonttools_python
+  "$FONTTOOLS_PY" -c 'import fontTools' >/dev/null 2>&1 || die "fontTools 沒裝起來"
   for name in $REQUIRED; do
-    "$py" - "$dest/$name" <<'PY'
+    "$FONTTOOLS_PY" - "$dest/$name" <<'PY'
 import sys
 from fontTools.ttLib import TTFont
 path = sys.argv[1]
@@ -113,6 +139,7 @@ if family != "OpenMono Nerd":
 print("fontTools:", path, "->", family)
 PY
   done
+  cleanup_fonttools_venv
 }
 
 assert_windows_registry() {
