@@ -1,11 +1,17 @@
 # ===== 基本設定 =====
-export HISTFILE=~/.zsh_history
-export HISTSIZE=50000
-export SAVEHIST=50000
+# 不要 export：從這裡開的 bash 會繼承 HISTFILE，把自己的紀錄寫進 zsh 的歷史檔。
+HISTFILE=~/.zsh_history
+HISTSIZE=50000
+SAVEHIST=50000
 setopt SHARE_HISTORY
 setopt HIST_IGNORE_ALL_DUPS
 setopt HIST_FIND_NO_DUPS
 setopt HIST_REDUCE_BLANKS
+
+# 沒加引號的 * ? [ ] 對不到檔案時原樣送出去（和 bash 一樣），不要整行報 no matches found。
+setopt NO_NOMATCH
+# 貼上帶 # 註解的指令時，把註解當註解。
+setopt INTERACTIVE_COMMENTS
 
 # ===== 語系（locale）=====
 # 終端機/系統常帶進殘缺的 LC_CTYPE=UTF-8（不是完整 locale 名稱）。bash 3.2 無法
@@ -29,6 +35,7 @@ unset LC_ALL LC_CTYPE
 export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"
 ssh-add -l &>/dev/null
 if [ $? -eq 2 ]; then
+  mkdir -p -m 700 "$HOME/.ssh"
   rm -f "$SSH_AUTH_SOCK"
   eval "$(ssh-agent -a "$SSH_AUTH_SOCK")" >/dev/null
 fi
@@ -41,13 +48,25 @@ export GOPATH="${GOPATH:-$HOME/go}"
 typeset -U path PATH
 # .local/bin：本地執行檔（starship、fd…）/usr/local/go/bin：go 本體/$GOPATH/bin：go install 的工具
 typeset -a _add
-for _dir in "$HOME/.local/bin" /usr/local/go/bin "$GOPATH/bin"; do
+# 不存在的（例如在 Linux 上沒裝 flutter）會自動略過
+for _dir in "$HOME/.local/bin" "$HOME/.grok/bin" "$HOME/develop/flutter/bin" \
+            /usr/local/go/bin "$GOPATH/bin"; do
   [[ -d $_dir ]] && _add+=($_dir)
 done
 path=($_add $path)
 unset _dir _add
 
+# ===== AI 工具 =====
+# Claude Code 的指令改用 bash 跑（AI 多半寫 bash 語法），自己打字還是 zsh。
+# macOS 內建的 bash 是 3.2，有裝 Homebrew 的 bash 就用新的。
+for _sh in /opt/homebrew/bin/bash /usr/local/bin/bash /bin/bash; do
+  [ -x "$_sh" ] && { export CLAUDE_CODE_SHELL="$_sh"; break; }
+done
+unset _sh
+
 # ===== 補全（cd 提示的關鍵）=====
+# 補全的資料夾要在 compinit 之前加好；compinit 只跑一次，跑第二次會把外掛接好的 Tab 蓋掉。
+[ -d ~/.grok/completions/zsh ] && fpath=(~/.grok/completions/zsh $fpath)
 autoload -Uz compinit
 compinit -C                    # -C 加快啟動速度
 zstyle ':completion:*' menu select
@@ -59,9 +78,11 @@ zstyle ':completion:*' use-cache on
 zstyle ':completion:*' cache-path ~/.zsh/cache
 
 # ===== 插件 =====
-source ~/.zsh/fzf-tab/fzf-tab.plugin.zsh
-source ~/.zsh/zsh-autosuggestions/zsh-autosuggestions.zsh
-source ~/.zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+# 沒裝的就略過。語法上色要放最後，在檔案最下面。
+for _p in fzf-tab/fzf-tab.plugin.zsh zsh-autosuggestions/zsh-autosuggestions.zsh; do
+  [ -f ~/.zsh/$_p ] && source ~/.zsh/$_p
+done
+unset _p
 
 # ===== fzf（Ctrl+R 歷史搜尋）=====
 # 只 source key-bindings（綁定 Ctrl+R 等）；Tab 補全已由 fzf-tab 接管，
@@ -137,7 +158,8 @@ bindkey '^[[Z' reverse-menu-complete
 
 # ===== 常用 alias =====
 # ls 預設不上色，要自己加旗標或設 alias。有 eza 就換 eza（本身就帶色）。
-if command -v eza &>/dev/null; then
+# eza 的 -t 和 ls 不同（ls -lt 會報錯），所以只在自己打字時換掉，不影響 AI 和腳本。
+if [[ -o interactive ]] && command -v eza &>/dev/null; then
   alias ls='eza --group-directories-first'
   alias ll='eza -lah --group-directories-first --git'
 elif ls --version &>/dev/null; then   # GNU ls（Linux）
@@ -158,23 +180,21 @@ alias gl='git log --oneline --graph -15'
 # Rust / cargo (hx, steel, forge, rust-analyzer)
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
-# >>> grok installer >>>
-export PATH="$HOME/.grok/bin:$PATH"
+# Android / Java（只有 macOS 用 Homebrew 裝的時候）
+if [[ $OSTYPE == darwin* ]]; then
+  JAVA_HOME="$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)"
+  [ -d "$JAVA_HOME" ] && export JAVA_HOME && path=("$JAVA_HOME/bin" $path) || unset JAVA_HOME
+  if [ -d /opt/homebrew/share/android-commandlinetools ]; then
+    export ANDROID_HOME="/opt/homebrew/share/android-commandlinetools"
+    export ANDROID_SDK_ROOT="$ANDROID_HOME"
+    path=("$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" $path)
+  fi
+  # ~/.local/bin 維持在最前面
+  [ -d "$HOME/.local/bin" ] && path=("$HOME/.local/bin" $path)
+fi
 
-# flutter SDK
-export PATH="$HOME/develop/flutter/bin:$PATH"
+# starship 提示字元（確保初始化時 PATH 已完整）
+command -v starship &>/dev/null && eval "$(starship init zsh)"
 
-# Android PATH
-export JAVA_HOME="$(/usr/libexec/java_home -v 17 2>/dev/null || echo /opt/homebrew/opt/openjdk@17)"
-export ANDROID_HOME="/opt/homebrew/share/android-commandlinetools"
-export ANDROID_SDK_ROOT="$ANDROID_HOME"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-fpath=(~/.grok/completions/zsh $fpath)
-autoload -Uz compinit && compinit -C
-# <<< grok installer <<<
-
-# Added by cua-driver-rs installer — see https://github.com/trycua/cua
-export PATH="/Users/fanice/.local/bin:$PATH"
-
-# starship 提示字元（放最後，確保初始化時 PATH 已完整）
-eval "$(starship init zsh)"
+# 語法上色一定放最後：它要包住前面所有的按鍵功能
+[ -f ~/.zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && source ~/.zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh

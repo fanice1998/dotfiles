@@ -43,9 +43,11 @@ if ! command -v fzf >/dev/null 2>&1; then
   fi
 fi
 
-mv ~/.zshrc ~/.zshrc.bak 2>/dev/null
-
-cp ./.zshrc.origin ~/.zshrc
+# 用腳本自己的位置找範本，從哪個資料夾執行都可以；備份帶時間，不會蓋掉上一份。
+src="${0:A:h}/.zshrc.origin"
+[ -f "$src" ] || { echo "錯誤：找不到 $src" >&2; exit 1; }
+[ -f ~/.zshrc ] && cp ~/.zshrc ~/.zshrc.bak.$(date +%Y%m%d%H%M%S)
+cp "$src" ~/.zshrc
 
 # 保險：若 ~/.zshrc 因故沒有 fzf key-bindings 段（例如手動合併過舊備份），補上
 if command -v fzf >/dev/null 2>&1; then
@@ -68,16 +70,6 @@ if command -v fzf &>/dev/null; then
   unset _fzf_kb
 fi
 FZF_EOF
-  fi
-fi
-
-# Go environment
-# ── Go environment ──────────────────────────────────────────────
-if command -v go >/dev/null 2>&1; then
-  if ! grep -qF 'GOROOT="$(go env GOROOT)"' ~/.zshrc 2>&1; then
-    echo 'export GOROOT="$(go env GOROOT)"' >> ~/.zshrc
-    echo 'export GOPATH="$(go env GOPATH)"' >> ~/.zshrc
-    echo 'export PATH="$PATH:$GOROOT/bin:$GOPATH/bin"' >> ~/.zshrc
   fi
 fi
 
