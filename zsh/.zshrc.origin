@@ -7,6 +7,9 @@ setopt HIST_IGNORE_ALL_DUPS
 setopt HIST_FIND_NO_DUPS
 setopt HIST_REDUCE_BLANKS
 
+# 沒加引號的 * ? [ ] 對不到檔案時原樣送出去（和 bash 一樣），不要整行報 no matches found。
+setopt NO_NOMATCH
+
 # ===== 語系（locale）=====
 # 終端機/系統常帶進殘缺的 LC_CTYPE=UTF-8（不是完整 locale 名稱）。bash 3.2 無法
 # 解析它、退回 C ctype 後就看不到多位元組邊界，CJK 標點旁的 $var 展開會把位元組
@@ -46,6 +49,14 @@ for _dir in "$HOME/.local/bin" /usr/local/go/bin "$GOPATH/bin"; do
 done
 path=($_add $path)
 unset _dir _add
+
+# ===== AI 工具 =====
+# Claude Code 的指令改用 bash 跑（AI 多半寫 bash 語法），自己打字還是 zsh。
+# macOS 內建的 bash 是 3.2，有裝 Homebrew 的 bash 就用新的。
+for _sh in /opt/homebrew/bin/bash /usr/local/bin/bash /bin/bash; do
+  [ -x "$_sh" ] && { export CLAUDE_CODE_SHELL="$_sh"; break; }
+done
+unset _sh
 
 # ===== 補全（cd 提示的關鍵）=====
 autoload -Uz compinit
@@ -137,7 +148,8 @@ bindkey '^[[Z' reverse-menu-complete
 
 # ===== 常用 alias =====
 # ls 預設不上色，要自己加旗標或設 alias。有 eza 就換 eza（本身就帶色）。
-if command -v eza &>/dev/null; then
+# eza 的 -t 和 ls 不同（ls -lt 會報錯），所以只在自己打字時換掉，不影響 AI 和腳本。
+if [[ -o interactive ]] && command -v eza &>/dev/null; then
   alias ls='eza --group-directories-first'
   alias ll='eza -lah --group-directories-first --git'
 elif ls --version &>/dev/null; then   # GNU ls（Linux）
